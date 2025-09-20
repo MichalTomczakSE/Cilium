@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 
+HELM_INSTALL=true
 CILIUM_CLI_VERSION=$(curl -s https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
 
 CPU_ARCH=$(uname -m)
@@ -17,7 +18,6 @@ fi
 
 if  ! which kubectl &>/dev/null; then 
    curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/$CPU_ARCH/kubectl"
-   sudo install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl
    chmod +x kubectl
    mkdir -p ~/.local/bin
    mv ./kubectl ~/.local/bin/kubectl
@@ -26,7 +26,7 @@ fi
 if ! which kind &>/dev/null; then 
    curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.30.0/kind-linux-$CPU_ARCH
    chmod +x ./kind
-   sudo mv ./kind /usr/bin/kind
+   sudo mv ./kind /usr/local/kind
 fi
 
 
@@ -42,12 +42,22 @@ fi
 if ! which cilium &>/dev/null; then
    curl -L --fail --remote-name-all https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${CPU_ARCH}.tar.gz{,.sha256sum}
    sha256sum --check cilium-linux-${CPU_ARCH}.tar.gz.sha256sum
-   sudo tar xzvfC cilium-linux-${CPU_ARCH}.tar.gz /usr/bin
+   sudo tar xzvfC cilium-linux-${CPU_ARCH}.tar.gz /usr/local/bin/
    rm cilium-linux-${CPU_ARCH}.tar.gz{,.sha256sum}
 fi
 
-if ! cilium status &>/dev/null; then
-	cilium install --values values.yaml --wait
+if ! which helm &>/dev/null && $HELM_INSTALL; then
+	curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+	chmod 700 get_helm.sh
+	./get_helm.sh
+	rm ./get_helm.sh
 fi
 
+if ! which helm &>/dev/null && $HELM_INSTALL; then
+	helm repo add cilium https://helm.cilium.io/
+	helm install cilium cilium/cilium --namespace kube-system -f values.yaml
+fi
 
+if ! cilium status &>/dev/null && $HELM_INSTALL; then
+	cilium install --values values.yaml --wait
+fi
