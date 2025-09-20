@@ -23,7 +23,7 @@ commonLabels: {}
 upgradeCompatibility: null
 debug:
   # -- Enable debug logging
-  enabled: false
+  enabled: true
   # @schema
   # type: [null, string]
   # @schema
@@ -2075,7 +2075,7 @@ ipv4:
   enabled: true
 ipv6:
   # -- Enable IPv6 support.
-  enabled: false
+  enabled: true
 # -- Configure Kubernetes specific configuration
 k8s:
   # -- requireIPv4PodCIDR enables waiting for Kubernetes to provide the PodCIDR
