@@ -1,63 +1,73 @@
 #!/usr/bin/env bash
+set -eo pipefail
+KIND_VERSION='0.30.0'
+CLUSTER_NAME='my-cluster'
 
 HELM_INSTALL=true
 CILIUM_CLI_VERSION=$(curl -s https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
 
-CPU_ARCH=$(uname -m)
-if [ "$(uname -m)" = "x86_64" ]; then CPU_ARCH=amd64; else CPU_ARCH=arm64; fi
+case $(uname -m) in
+	x86_64) CPU_ARCH=amd64 ;;
+	aarch64) CPU_ARCH=arm64 ;;
+	*)
+		echo "Wrong architecture $(uname -m)"
+		exit 1
+		;;
+esac
 
-for i in go podman; do 
-	if ! which $i &>/dev/null; then
-		sudo yum install -y $i;
-	fi
+command_exists() {
+	command -v "$1" &>/dev/null
+}
+
+for i in podman bash_completion; do
+   if ! command_exists $i; then
+      sudo yum install -y $i;
+   fi
 done
 
-if ! which kind &>/dev/null; then 
-	go install sigs.k8s.io/kind@v0.30.0go install sigs.k8s.io/kind@v0.30.0
+if ! grep -q "alias k=kubectl" ~/.bashrc; then
+    echo "echo '# Kubernetes alias and completion' >> ~/.bashrc"
+    echo "echo 'source /usr/share/bash-completion/bash_completion' >> ~/.bashrc"
+    echo "echo 'alias k=kubectl' >> ~/.bashrc"
+    echo "echo 'complete -o default -F __start_kubectl k' >> ~/.bashrc"
+    source ~/.bashrc
 fi
 
-if  ! which kubectl &>/dev/null; then 
+if  ! command_exists kubectl; then 
    curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/$CPU_ARCH/kubectl"
    chmod +x kubectl
    mkdir -p ~/.local/bin
    mv ./kubectl ~/.local/bin/kubectl
 fi
 
-if ! which kind &>/dev/null; then 
-   curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.30.0/kind-linux-$CPU_ARCH
+if ! command_exists kind; then 
+   curl -Lo ./kind https://kind.sigs.k8s.io/dl/$KIND_VERSION/kind-linux-$CPU_ARCH
    chmod +x ./kind
    sudo mv ./kind /usr/local/kind
 fi
 
 
 if [ ! -f "kind.config" ]; then 
-   curl -LO https://raw.githubusercontent.com/cilium/cilium/1.18.2/Documentation/installation/kind-config.yaml
+   curl -L https://raw.githubusercontent.com/cilium/cilium/1.18.2/Documentation/installation/kind-config.yaml -o kind.config
 fi
 
-if ! kubectl get node my-cluster-control-plane &>/dev/null; then
+if ! kubectl get node $CLUSTER_NAME-control-plane &>/dev/null; then
     kind create cluster --config=./kind.config
-    kubectl config use-context kind-my-cluster
+    kubectl config use-context kind-$CLUSTER_NAME
 fi
 
-if ! which cilium &>/dev/null; then
+if ! command_exists cilium && ! $HELM_INSTALL; then
    curl -L --fail --remote-name-all https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${CPU_ARCH}.tar.gz{,.sha256sum}
    sha256sum --check cilium-linux-${CPU_ARCH}.tar.gz.sha256sum
    sudo tar xzvfC cilium-linux-${CPU_ARCH}.tar.gz /usr/local/bin/
    rm cilium-linux-${CPU_ARCH}.tar.gz{,.sha256sum}
-fi
-
-if ! which helm &>/dev/null && $HELM_INSTALL; then
-	curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
-	chmod 700 get_helm.sh
-	./get_helm.sh
-	rm ./get_helm.sh
-fi
-
-if ! which helm &>/dev/null && $HELM_INSTALL; then
-	helm repo add cilium https://helm.cilium.io/
-	helm install cilium cilium/cilium --namespace kube-system -f values.yaml
-fi
-
-if ! cilium status &>/dev/null && $HELM_INSTALL; then
-	cilium install --values values.yaml --wait
+   cilium install --values values.yaml --wait
+else if ! command_exists helm && $HELM_INSTALL; then
+   curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+   chmod 700 get_helm.sh
+   ./get_helm.sh
+   rm ./get_helm.sh
+else	
+   helm repo add cilium https://helm.cilium.io/
+   helm install cilium cilium/cilium --namespace kube-system -f values.yaml
 fi
