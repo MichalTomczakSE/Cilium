@@ -2,8 +2,9 @@
 set -eo pipefail
 KIND_VERSION='0.30.0'
 CLUSTER_NAME='my-cluster'
-
+KUBEPROXY_REPLACEMENT=true
 HELM_INSTALL=true
+CILIUM_INGRESS=true
 CILIUM_CLI_VERSION=$(curl -s https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
 
 case $(uname -m) in
@@ -19,11 +20,9 @@ command_exists() {
 	command -v "$1" &>/dev/null
 }
 
-for i in podman bash_completion; do
-   if ! command_exists $i; then
-      sudo yum install -y $i;
-   fi
-done
+if ! command_exists podman; then
+   sudo yum install -y podman bash-completion yq;
+fi
 
 if ! grep -q "alias k=kubectl" ~/.bashrc; then
     echo "echo '# Kubernetes alias and completion' >> ~/.bashrc"
@@ -56,18 +55,29 @@ if ! kubectl get node $CLUSTER_NAME-control-plane &>/dev/null; then
     kubectl config use-context kind-$CLUSTER_NAME
 fi
 
+if $KUBEPROXY_REPLACEMENT; then
+   sed -i -e 's/#kubeProxyReplacement: "false"/kubeProxyReplacement: "true"/g' values.yaml
+   sed -i -e "s/k8sServiceHost: \"\"/k8sServiceHost: \"$CLUSTER_NAME-control-plane\"/g" values.yaml
+   sed -i -e 's/k8sServicePort: ""/k8sServicePort: "6443"/g' values.yaml
+fi
+
+if $CILIUM_INGRESS; then
+  if ! $KUBEPROXY_REPLACEMENT; then
+  sed -i -e 's/
+
 if ! command_exists cilium && ! $HELM_INSTALL; then
    curl -L --fail --remote-name-all https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${CPU_ARCH}.tar.gz{,.sha256sum}
    sha256sum --check cilium-linux-${CPU_ARCH}.tar.gz.sha256sum
    sudo tar xzvfC cilium-linux-${CPU_ARCH}.tar.gz /usr/local/bin/
    rm cilium-linux-${CPU_ARCH}.tar.gz{,.sha256sum}
    cilium install --values values.yaml --wait
-else if ! command_exists helm && $HELM_INSTALL; then
-   curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
-   chmod 700 get_helm.sh
-   ./get_helm.sh
-   rm ./get_helm.sh
-else	
+elif $HELM_INSTALL; then
+   if ! command_exists helm; then
+     curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+     chmod 700 get_helm.sh
+     ./get_helm.sh
+     rm ./get_helm.sh
+   fi
    helm repo add cilium https://helm.cilium.io/
    helm install cilium cilium/cilium --namespace kube-system -f values.yaml
 fi
