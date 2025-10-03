@@ -4,7 +4,6 @@ KIND_VERSION='0.30.0'
 CLUSTER_NAME='my-cluster'
 KUBEPROXY_REPLACEMENT=true
 HELM_INSTALL=true
-CILIUM_INGRESS=true
 CILIUM_CLI_VERSION=$(curl -s https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
 
 case $(uname -m) in
@@ -21,8 +20,9 @@ command_exists() {
 }
 
 if ! command_exists podman; then
-   sudo yum install -y podman bash-completion yq;
+   sudo yum install -y podman bash-completion;
 fi
+
 
 if ! grep -q "alias k=kubectl" ~/.bashrc; then
     echo "echo '# Kubernetes alias and completion' >> ~/.bashrc"
@@ -60,10 +60,6 @@ if $KUBEPROXY_REPLACEMENT; then
    sed -i -e "s/k8sServiceHost: \"\"/k8sServiceHost: \"$CLUSTER_NAME-control-plane\"/g" values.yaml
    sed -i -e 's/k8sServicePort: ""/k8sServicePort: "6443"/g' values.yaml
 fi
-
-if $CILIUM_INGRESS; then
-  if ! $KUBEPROXY_REPLACEMENT; then
-  sed -i -e 's/
 
 if ! command_exists cilium && ! $HELM_INSTALL; then
    curl -L --fail --remote-name-all https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${CPU_ARCH}.tar.gz{,.sha256sum}
