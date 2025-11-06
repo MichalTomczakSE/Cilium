@@ -25,10 +25,12 @@ fi
 
 
 if ! grep -q "alias k=kubectl" ~/.bashrc; then
-    echo "echo '# Kubernetes alias and completion' >> ~/.bashrc"
-    echo "echo 'source /usr/share/bash-completion/bash_completion' >> ~/.bashrc"
-    echo "echo 'alias k=kubectl' >> ~/.bashrc"
-    echo "echo 'complete -o default -F __start_kubectl k' >> ~/.bashrc"
+    cat << EOF >> ~/.bashrc
+    # Kubernetes alias and completion
+    source /usr/share/bash-completion/bash_completion
+    alias k=kubectl
+    complete -o default -F __start_kubectl k
+EOF
     source ~/.bashrc
 fi
 
