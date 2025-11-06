@@ -79,3 +79,8 @@ elif $HELM_INSTALL; then
    helm repo add cilium https://helm.cilium.io/
    helm install cilium cilium/cilium --namespace kube-system -f values.yaml
 fi
+
+if $KUBEPROXY_REPLACEMENT; then
+    kubectl delete -n kube-system daemonsets.apps/kube-proxy	 
+    kubectl delete -n kube-system configmap kube-proxy
+fi
